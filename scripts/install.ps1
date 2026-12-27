@@ -34,7 +34,7 @@ New-Item -ItemType Directory -Force $dest | Out-Null
 Copy-Item $src $exe -Force
 
 $user = "$env:USERDOMAIN\$env:USERNAME"
-$a = New-ScheduledTaskAction -Execute $exe
+$a = New-ScheduledTaskAction -Execute $exe -Argument '--tray'
 $t = New-ScheduledTaskTrigger -AtLogOn -User $user
 $s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 $p = New-ScheduledTaskPrincipal -UserId $user -RunLevel Highest -LogonType Interactive

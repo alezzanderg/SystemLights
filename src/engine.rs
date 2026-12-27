@@ -115,7 +115,7 @@ pub fn spawn(initial: State, shared: Arc<Shared>, notify: Box<dyn Fn() + Send>) 
             let mut km7_note = String::new();
             let mut rescan = false;
             let mut last_rescan = Instant::now();
-            let mut last_frame = Instant::now() - Duration::from_secs(3600);
+            let mut last_frame: Option<Instant> = None; // None = draw now
             let mut cpu = CpuMeter::new();
             let mut audio: Option<AudioMeter> = None;
             let mut anim_t = 0.0f32;
@@ -134,7 +134,7 @@ pub fn spawn(initial: State, shared: Arc<Shared>, notify: Box<dyn Fn() + Send>) 
                         Ok(k) => {
                             out.km7 = Some(k);
                             km7_note.clear();
-                            last_frame = now - Duration::from_secs(3600);
+                            last_frame = None;
                         }
                         Err(km7::OpenError::AccessDenied) => km7_note = "keyboard needs admin".into(),
                         Err(km7::OpenError::NotFound) => km7_note.clear(),
@@ -146,7 +146,7 @@ pub fn spawn(initial: State, shared: Arc<Shared>, notify: Box<dyn Fn() + Send>) 
                         Ok(m) => {
                             out.mouse = Some(m);
                             mouse_note.clear();
-                            last_frame = now - Duration::from_secs(3600);
+                            last_frame = None;
                         }
                         Err(km7::OpenError::AccessDenied) => mouse_note = "mouse needs admin".into(),
                         Err(km7::OpenError::NotFound) => mouse_note.clear(),
@@ -156,7 +156,7 @@ pub fn spawn(initial: State, shared: Arc<Shared>, notify: Box<dyn Fn() + Send>) 
                     next_hub = now + Duration::from_secs(5);
                     if let Some(h) = MiniHub::open() {
                         out.hub = Some(h);
-                        last_frame = now - Duration::from_secs(3600);
+                        last_frame = None;
                     }
                 }
                 if out.openrgb.is_none() && now >= next_connect {
@@ -167,7 +167,7 @@ pub fn spawn(initial: State, shared: Arc<Shared>, notify: Box<dyn Fn() + Send>) 
                             out.openrgb = Some(c);
                             openrgb_note.clear();
                             last_rescan = now;
-                            last_frame = now - Duration::from_secs(3600);
+                            last_frame = None;
                         }
                         Err(_) => {
                             openrgb_note = if !launched {
@@ -194,7 +194,7 @@ pub fn spawn(initial: State, shared: Arc<Shared>, notify: Box<dyn Fn() + Send>) 
                             out.openrgb = None;
                             openrgb_note = "lost connection to OpenRGB".into();
                         } else {
-                            last_frame = now - Duration::from_secs(3600);
+                            last_frame = None;
                         }
                     }
                 }
@@ -222,8 +222,8 @@ pub fn spawn(initial: State, shared: Arc<Shared>, notify: Box<dyn Fn() + Send>) 
                 } else if !want_audio && audio.is_some() {
                     audio = None;
                 }
-                if last_frame.elapsed() >= frame_every {
-                    last_frame = Instant::now();
+                if last_frame.map_or(true, |t| t.elapsed() >= frame_every) {
+                    last_frame = Some(Instant::now());
                     // Animation clock runs at the chosen speed (and keeps its place when changed).
                     let now = Instant::now();
                     let dt = now.duration_since(last_tick).as_secs_f32().min(0.25);
@@ -286,13 +286,13 @@ pub fn spawn(initial: State, shared: Arc<Shared>, notify: Box<dyn Fn() + Send>) 
                 }
 
                 // ---- wait for the next frame or a command
-                let wait = frame_every.saturating_sub(last_frame.elapsed()).max(Duration::from_millis(5));
+                let wait = frame_every.saturating_sub(last_frame.map_or(frame_every, |t| t.elapsed())).max(Duration::from_millis(5));
                 let wait = if out.km7.is_none() || out.mouse.is_none() || out.hub.is_none() || out.openrgb.is_none() { wait.min(Duration::from_secs(1)) } else { wait };
                 let mut handle = |cmd: Cmd| -> bool {
                     match cmd {
                         Cmd::Set(s) => {
                             state = s;
-                            last_frame = Instant::now() - Duration::from_secs(3600);
+                            last_frame = None;
                         }
                         Cmd::Rescan => rescan = true,
                         Cmd::Quit => return false,
